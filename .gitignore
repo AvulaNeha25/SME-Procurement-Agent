@@ -1,0 +1,40 @@
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# Python cache and byte-code
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environment variables & secrets
+.env
+backend/.env
+frontend/.env.local
+
+# Node & Frontend build
+node_modules/
+dist/
+build/
+.npm/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local uploads & documents
+uploads/
+backend/uploads/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local specification document (keep on laptop only)
+SME_Procurement_Reduced_MVP_Complete_Specification_v2.docx
+
