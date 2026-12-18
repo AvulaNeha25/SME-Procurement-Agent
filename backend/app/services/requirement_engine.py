@@ -478,12 +478,14 @@ def apply_manual_updates_to_state(
 ) -> Tuple[Dict[str, Any], str]:
     """
     Apply user review/edit form changes directly to structured state.
-    Explicitly clears fields set to None and marks present values as USER_CONFIRMED.
+    Preserves existing values when optional fields are omitted from the request,
+    clears fields explicitly set to None/empty, and marks updated values as USER_CONFIRMED.
     """
     state = dict(existing_state) if existing_state else build_initial_state()
     provenance: Dict[str, str] = dict(state.get("field_provenance") or {})
 
     update_data = update_req.model_dump()
+    fields_set = set(update_req.model_fields_set)
     for field_name in (
         "item_name",
         "category",
@@ -499,6 +501,8 @@ def apply_manual_updates_to_state(
         "supplier_preferences",
         "priority_focus",
     ):
+        if field_name not in fields_set:
+            continue
         val = update_data.get(field_name)
         if isinstance(val, Decimal):
             val = str(val.quantize(Decimal("0.01")))

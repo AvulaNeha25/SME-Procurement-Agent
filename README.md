@@ -1,205 +1,243 @@
-# AI Agent for SME Procurement — Reduced MVP
+# AI Agent for SME Procurement (Reduced MVP)
 
-A local-first AI procurement assistant for small and medium-sized businesses. Built with **React (Vite)**, **Python + FastAPI**, **PostgreSQL 18.6**, **SQLAlchemy 2.0**, **Pydantic v2**, and **Ollama (`qwen2.5:1.5b`)**.
+A full-stack procurement workflow assistant for small and medium-sized enterprises (SMEs), built with **React (Vite)**, **Python (FastAPI)**, **PostgreSQL (SQLAlchemy 2.0)**, and an optional local **Ollama (`qwen2.5:1.5b`)** LLM integration with deterministic guardrails.
 
----
-
-## Module 1 Status: Foundation, Database Schema, Sample Data, API & Frontend Shell — SIGNED OFF
-
-### Prerequisites (Verified on Windows 11 64-bit)
-- **Python:** 3.13.x (64-bit)
-- **Node.js & npm:** Node v24.x / npm 11.x
-- **PostgreSQL:** 18.6 (`postgresql-x64-18` Windows service running, database `sme_procurement` created)
+> **Prototype & Simulation Notice**
+> - **Simulated Payments & Delivery Tracking:** Payment execution (`SIM-` references) and fulfillment milestones (`CONFIRMED → SHIPPED → DELIVERED`) are simulated locally in PostgreSQL. No real payment gateways, bank APIs, or shipping carriers are integrated.
+> - **Seeded Supplier Catalog:** Supplier offers come from a deterministic seeded demo dataset (`1` product, `6` suppliers, `6` offers). Catalog inventory counts are verified at approval and placement but are never decremented so demos remain repeatable.
+> - **No Authentication:** User login, sessions, JWTs, and role-based access control are **not implemented**. API endpoints operate against a single default `DemoUser` account and should not be exposed to untrusted public traffic without adding authentication and rate limiting.
 
 ---
 
-## Module 2 Status: AI Requirement Understanding & Conversation — SIGNED OFF
+## Table of Contents
 
-- **Status:** **SIGNED OFF (Closed)**
-- **Next Module:** **Module 3** (Supplier Discovery, Eligibility Filtering & Explainable Ranking — not yet started)
-- **Verified Acceptance Results:**
-  - **Backend automated tests:** `24 passed, 0 failed, 1 warning`
-  - **Frontend production build:** Passed
-  - **Test 4:** Multi-turn clarification manually verified
-  - **Test 5:** Manual field editing, saving, and explicit requirement confirmation verified
-  - **Page refresh and persistence checks:** Completed and reported successful
-  - **FastAPI outage testing:** Completed
-  - **Ollama outage and recovery testing:** Completed
-  - **Recovery telemetry:** Confirms Local AI (`qwen2.5:1.5b`) ready
-  - **FastAPI health, PostgreSQL readiness, and frontend reachability:** Passed
+- [Technology Stack](#technology-stack)
+- [Implemented Features](#implemented-features)
+- [Application Workflow](#application-workflow)
+- [Architecture & Folder Structure](#architecture--folder-structure)
+- [Environment Variables](#environment-variables)
+- [Local Setup & Running](#local-setup--running)
+- [Backend Automated Testing](#backend-automated-testing)
+- [Deployment Notes](#deployment-notes)
+- [Known Limitations](#known-limitations)
 
 ---
 
-## Module 3 Status: Supplier Eligibility, Comparison, Ranking and Recommendations — SIGNED OFF
+## Technology Stack
 
-- **Status:** **SIGNED OFF (Closed)**
-- **Verified Acceptance & Scoring Results:**
-  - **Backend automated tests:** `37 passed, 0 failed, 1 warning` (11 Module 1 + 13 Module 2 + 13 Module 3)
-  - **Frontend production build:** Passed (`25 modules transformed`, `0` errors)
-  - **Verified `Balanced` Priority Composite Scores (Hyderabad, 50 units, max ₹8,000, 7 days):**
-    - **Apex Office Solutions (Sample) — Rank #1 (Recommended):** **`98.80/100`** (`price_score = 100.00`, `delivery_score = 100.00`, `quality_score = 96.00`; corrected from the `97.00/100` prose typo in the initial completion message)
-    - **Bharat Ergonomics Pvt Ltd (Sample) — Rank #2:** **`27.00/100`** (`price_score = 0.00`, `delivery_score = 0.00`, `quality_score = 90.00`)
-  - **Verified Priority Switching:**
-    - `Lowest Price` (`0.70 price + 0.15 delivery + 0.15 quality`): Apex `#1` (`99.40/100`), Bharat `#2` (`13.50/100`)
-    - `Fastest Delivery` (`0.15 price + 0.70 delivery + 0.15 quality`): Apex `#1` (`99.40/100`), Bharat `#2` (`13.50/100`)
-    - `Highest Quality` (`0.15 price + 0.15 delivery + 0.70 quality`): Apex `#1` (`97.20/100`), Bharat `#2` (`63.00/100`)
+| Layer | Technologies Used (Verified in Code) |
+|---|---|
+| **Backend** | Python, FastAPI (`0.115.8`), Uvicorn (`0.34.0`), Pydantic (`2.10.6`), `pydantic-settings` (`2.8.0`), `httpx` (`0.28.1`) |
+| **Database & ORM** | PostgreSQL, SQLAlchemy (`2.0.38`), `psycopg[binary]` (`3.2.4`); isolated SQLite `:memory:` for `pytest` |
+| **Frontend** | React (`^19.2.8`), Vite (`^8.3.0`), `@vitejs/plugin-react` (`^6.1.1`), Oxlint (`^1.81.0`), native `fetch`, plain CSS variables |
+| **AI / LLM** | Local Ollama REST API (`/api/tags`, `/api/chat`), default model `qwen2.5:1.5b` (optional, with deterministic fallback) |
+| **Testing** | `pytest` (`8.3.4`) with `fastapi.testclient.TestClient` (backend only) |
 
 ---
 
-## Module 4 Status: Purchase Order Management & Simulated Payment — SIGNED OFF
+## Implemented Features
 
-- **Status:** **SIGNED OFF (Closed)**
-- **Next Module:** **Module 5** (not yet started; awaiting explicit authorization)
-- **Verified Acceptance Results:**
-  - **Full backend automated test suite:** `50 passed, 0 failed, 1 warning` (11 Module 1 + 13 Module 2 + 13 Module 3 + 13 Module 4)
-  - **Module 4 automated tests (`test_module4_orders_and_payments.py`):** `13 passed, 0 failed`
-  - **Frontend production build:** Verified successfully (`26 modules transformed`, `0` errors)
-  - **Manual browser verification scenarios completed:**
-    - Recommendation approval creates a `DRAFT` Purchase Order (`PO-YYYYMMDD-<8HEX>`).
-    - Eligible alternative supplier selection (`Rank #2 Bharat Ergonomics Pvt Ltd (Sample)`) creates a valid PO draft for the selected alternative.
-    - Recommendation rejection (`REJECTED`) persists the decision and creates no Purchase Order.
-    - Recommendation revision (`MODIFIED`) unlocks requirements back to `PENDING_CONFIRMATION` and requires re-evaluation before approval.
-    - Separate explicit order-placement confirmation transitions the Purchase Order from `DRAFT` to `PLACED`.
-    - Simulated payment failure (`FAILED`) transitions the Purchase Order to `PAYMENT_FAILED`, records the failed attempt, and preserves retry capability.
-    - Simulated payment retry to `SUCCESS` transitions the Purchase Order to `CONFIRMED`, records the successful attempt, and locks further payment actions.
-    - Page refresh and conversation reopening preserve the Purchase Order, simulated payment attempts, and chronological order-status history (`DRAFT → PLACED → PAYMENT_FAILED → CONFIRMED`).
-  - **Defect & Safety Audit:**
-    - `0` unresolved Module 4 defects reported by the final readiness audit.
-    - Simulated payments only (`SIM-` demo references); no external payment gateway is contacted and no real money is processed.
-    - Simulated catalog stock quantities remain preserved for repeatable prototype demonstrations while live active-supplier and stock checks are enforced at approval and placement.
-    - Modules 1, 2, and 3 implementation files, existing database schema, and the original Module 1 white/light/slate/blue/green UI theme remain unchanged.
+1. **System Diagnostics & Seeded Catalog UI (`frontend/src/components/SystemStatus.jsx`, `SampleOffersList.jsx`)**
+   - Live status checks for API liveness (`/api/v1/health`), PostgreSQL connectivity (`/api/v1/ready`), and Ollama model availability (`/api/v1/ollama/status`).
+   - Live read-only listing of seeded suppliers and offers (`/api/v1/suppliers`, `/api/v1/offers`).
 
----
+2. **Conversational Requirement Intake & Manual Review (`ChatPanel.jsx`, `RequirementSummaryCard.jsx`, `requirement_engine.py`)**
+   - Plain-English procurement chat paired with a structured specification card.
+   - Deterministic guardrails prevent small LLMs from inventing numbers on vague phrases (e.g., `"cheap"`, `"urgent"`), keep `max_unit_price` strictly separate from `total_budget`, and preserve previously captured values across follow-up clarifications.
+   - Manual editing (`PUT /api/v1/conversations/{id}/requirements`) preserves omitted extended fields (`brand_preference`, `minimum_supplier_rating`, `specifications`, `supplier_preferences`).
+   - Explicit user confirmation gate (`POST /api/v1/conversations/{id}/confirm`) required before supplier evaluation.
+   - Graceful fallback when Ollama is offline: user messages are saved and requirements can be entered/edited via the manual form.
 
-## Module 6 Status: Essential Tracking and Procurement History, Conversation Reopening, End-to-End Integration, Testing, Local Runbook and College Demo — IMPLEMENTED (Awaiting User Sign-Off)
+3. **Deterministic Supplier Evaluation & Weighted Ranking (`SupplierComparisonPanel.jsx`, `recommendation_engine.py`)**
+   - Hard-constraint filtering across all seeded catalog offers: active supplier status, product/category/brand/specification matching, normalized city coverage, single-supplier full-quantity stock, unit price / total budget caps, delivery deadline, and minimum supplier rating.
+   - Three-tier classification (`ELIGIBLE`, `PARTIALLY_ELIGIBLE`, `INELIGIBLE`); only `ELIGIBLE` offers are ranked.
+   - Deterministic weighted composite scoring across four optimization modes:
+     - `balanced`: `40%` price, `30%` delivery, `30%` quality
+     - `price` (Lowest Price): `65%` price, `20%` delivery, `15%` quality
+     - `delivery_speed` (Fastest Delivery): `65%` delivery, `20%` price, `15%` quality
+     - `quality` (Highest Quality): `65%` quality, `20%` price, `15%` delivery
+   - Immutable `RecommendationSnapshot` persistence with SHA-256 requirement-fingerprint staleness detection.
+   - Optional Ollama rationale rewriting validated against verified supplier/numeric facts, falling back cleanly to deterministic backend explanations.
 
-- **Roadmap Consolidation & Document Management Scope Reconciliation:**
-  - Per the approved roadmap revision, **Module 5** was consolidated into **Module 6** to deliver the essential post-payment fulfillment and history capabilities within a single final phase.
-  - **Implemented in Module 6:**
-    - Sequential post-confirmation simulated order tracking (`CONFIRMED → SHIPPED → DELIVERED`) via `POST /api/v1/conversations/{conversation_id}/purchase-orders/{po_id}/advance-tracking` with strict single-step transition guards, `OrderStatusHistory` persistence, and visual 5-step progress stepper in [`PurchaseOrderPanel.jsx`](file:///c:/SME-Procurement-Agent/frontend/src/components/PurchaseOrderPanel.jsx).
-    - Chronological Procurement History API (`GET /api/v1/conversations/procurement-history`) and read-only registry UI ([`ProcurementHistoryPanel.jsx`](file:///c:/SME-Procurement-Agent/frontend/src/components/ProcurementHistoryPanel.jsx)) with one-click **"Reopen in Workspace"**.
-    - Enriched conversation list (`GET /api/v1/conversations`) displaying Purchase Order numbers and lifecycle status badges (`PO: Draft`, `PO: Placed`, `PO: Pay Failed`, `PO: Confirmed`, `PO: Shipped`, `PO: Delivered`) in [`ConversationSidebar.jsx`](file:///c:/SME-Procurement-Agent/frontend/src/components/ConversationSidebar.jsx).
-    - Full-context conversation reopening across chat transcript, structured requirements, supplier comparison snapshot, purchase order, simulated payment attempts, and status timeline without creating duplicate records.
-    - User and cross-conversation ownership enforcement using the existing `DemoUser` (`Conversation.user_id`) and parent-child (`Conversation → ProcurementRequest → PurchaseOrder`) hierarchy checks.
-  - **Explicitly Deferred Scope (Preserved in Database Schema, Not Silently Dropped):**
-    - **Document Management (Spec Section 6.3 Entity #12 `DocumentMetadata` / Original Module 5 Document Upload, Storage & Retrieval):** The [`DocumentMetadata`](file:///c:/SME-Procurement-Agent/backend/app/models/__init__.py#L185-L196) (`document_metadata`) SQLAlchemy model, PostgreSQL table, and Module 1 model tests in [`test_models.py`](file:///c:/SME-Procurement-Agent/backend/tests/test_models.py) remain 100% preserved in the codebase and database. Runtime document upload UI, local file-storage endpoints, document listing/download, and document text extraction are formally deferred from the Reduced MVP runtime scope under the approved roadmap revision.
-- **Verified Automated & Build Results:**
-  - **Full backend automated test suite (isolated in-memory SQLite):** `60 passed, 0 failed, 1 warning` (11 Module 1 + 13 Module 2 + 13 Module 3 + 13 Module 4 + 10 Module 6)
-  - **Module 6 integration tests (`test_module6_integration_and_history.py`):** `10 passed, 0 failed`
-  - **Frontend production build (`npm run build`):** Passed (`27 modules transformed`, `0` errors)
-  - **FastAPI restart & PostgreSQL persistence:** Verified across backend restart (`10` saved conversations and `2` purchase orders preserved intact in `sme_procurement`)
+4. **Human Approval Gate, Purchase Orders & Simulated Payment (`PurchaseOrderPanel.jsx`, `order_service.py`)**
+   - **Gate 1 — Recommendation Decision:** Approve the `#1` recommended offer or a ranked eligible alternative (`APPROVED` → creates a `DRAFT` Purchase Order `PO-YYYYMMDD-<8HEX>` with an immutable `snapshot_data` payload), reject (`REJECTED` → no PO created), or request revision (`MODIFIED` → unlocks requirements to `PENDING_CONFIRMATION`).
+   - **Gate 2 — Explicit Order Placement:** Separate user confirmation (`confirm_order_placement=true`) transitions `DRAFT → PLACED` after revalidating snapshot approval, active status, and catalog stock.
+   - **Gate 3 — Simulated Payment Console:** Simulates `FAILED` (`PLACED → PAYMENT_FAILED`) and retry to `SUCCESS` (`CONFIRMED`), recording `Payment` rows (`SIM-...`) and `OrderStatusHistory` entries atomically with row-level DB locks (`FOR UPDATE`).
+
+5. **Simulated Delivery Tracking, History & Session Reopening (`PurchaseOrderPanel.jsx`, `ProcurementHistoryPanel.jsx`, `ProcurementWorkspace.jsx`)**
+   - Strict single-step post-payment fulfillment tracking (`CONFIRMED → SHIPPED → DELIVERED`) with chronological `OrderStatusHistory` audit trails and a 5-step progress stepper.
+   - Chronological Procurement History registry (`GET /api/v1/conversations/procurement-history`) with one-click **Reopen in Workspace**.
+   - Compact 4-stage Workflow Status & Quick-Navigation Bar at the top of the workspace for one-click smooth scrolling to Specifications, Supplier Comparison, Purchase Order/Payment, and Delivery Tracking.
 
 ---
 
-## 1. Environment Configuration
+## Application Workflow
 
-### Backend (`backend/.env`)
-Copy `backend/.env.example` to `backend/.env` and set your local PostgreSQL credentials:
-```env
-APP_NAME="AI Agent for SME Procurement"
-APP_ENV="development"
-DEBUG=True
-HOST="127.0.0.1"
-PORT=8000
-DB_USER=postgres
-DB_PASSWORD=your_local_postgres_password_here
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=sme_procurement
-CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+1. **Create or Reopen Session:** Start a request in **Procurement Workspace** or reopen an existing session from the sidebar / **Procurement History**.
+2. **Capture & Confirm Requirements:** Enter requirements via chat or **Edit Fields Manually**, then click **Confirm Requirements for Supplier Evaluation** (`CONFIRMED`).
+3. **Evaluate Suppliers:** Click **Evaluate Eligible Suppliers & Rank Offers** to run hard-constraint checks and rank eligible offers.
+4. **Approve & Generate PO Draft:** Select an eligible offer and approve it (`DRAFT` Purchase Order created; no order placed automatically).
+5. **Place Purchase Order:** Review the PO draft, check the explicit placement confirmation box, and click **Place Official Purchase Order** (`PLACED`).
+6. **Execute Simulated Payment:** Test simulated failure (`PAYMENT_FAILED`) and/or succeed (`CONFIRMED`).
+7. **Advance Simulated Delivery Tracking:** Transition `CONFIRMED → SHIPPED → DELIVERED` and inspect the full audit trail and **Procurement History** tab.
+
+---
+
+## Architecture & Folder Structure
+
+The backend follows a layered FastAPI structure (`api/v1` routers → domain `services` → SQLAlchemy `models` & Pydantic `schemas`), and the frontend is a single-page React app communicating exclusively over HTTP JSON via [`frontend/src/api/client.js`](frontend/src/api/client.js).
+
+```text
+SME-Procurement-Agent/
+├── .gitignore
+├── README.md
+├── backend/
+│   ├── .env.example
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── main.py                        # FastAPI factory, CORS middleware, global error handler
+│   │   ├── core/
+│   │   │   ├── config.py                  # Pydantic Settings (DB_*, CORS_ORIGINS, OLLAMA_*)
+│   │   │   └── database.py                # SQLAlchemy engine & SessionLocal
+│   │   ├── models/
+│   │   │   └── __init__.py                # 12 SQLAlchemy 2.0 domain models
+│   │   ├── schemas/                       # Pydantic v2 request/response contracts
+│   │   ├── api/v1/                        # health, suppliers, conversations routes
+│   │   ├── services/                      # ollama_service, requirement_engine, recommendation_engine, order_service
+│   │   └── scripts/                       # inspect_db.py, init_db.py, seed_sample_data.py
+│   └── tests/                             # pytest suite (isolated in-memory SQLite)
+└── frontend/
+    ├── .env.example
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js
+    └── src/
+        ├── App.jsx                        # App shell, navigation tabs, telemetry strip
+        ├── api/client.js                  # Fetch API client (VITE_API_BASE_URL)
+        └── components/                    # Workspace, chat, requirements, comparison, PO, history, system status
 ```
 
-### Frontend (`frontend/.env`)
+---
+
+## Environment Variables
+
+### Backend ([`backend/.env.example`](backend/.env.example))
+Copy `backend/.env.example` to `backend/.env` and set your PostgreSQL credentials:
+
+| Variable | Description | Default in [`config.py`](backend/app/core/config.py) |
+|---|---|---|
+| `APP_NAME` | FastAPI application title | `"AI Agent for SME Procurement"` |
+| `APP_ENV` | Environment label | `"development"` |
+| `DEBUG` | Debug flag | `True` |
+| `HOST` | Bind host | `"127.0.0.1"` |
+| `PORT` | Bind port | `8000` |
+| `DB_USER` | PostgreSQL username | `"postgres"` |
+| `DB_PASSWORD` | PostgreSQL password | `""` |
+| `DB_HOST` | PostgreSQL hostname | `"localhost"` |
+| `DB_PORT` | PostgreSQL port | `5432` |
+| `DB_NAME` | PostgreSQL database name | `"sme_procurement"` |
+| `CORS_ORIGINS` | Comma-separated allowed browser origins | `"http://localhost:5173,http://127.0.0.1:5173"` |
+| `OLLAMA_BASE_URL` | Ollama API base URL | `"http://127.0.0.1:11434"` |
+| `OLLAMA_MODEL` | Ollama model tag | `"qwen2.5:1.5b"` |
+| `OLLAMA_TIMEOUT_SECONDS` | Extraction request timeout (seconds) | `45.0` |
+
+### Frontend ([`frontend/.env.example`](frontend/.env.example))
 Copy `frontend/.env.example` to `frontend/.env`:
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1
-```
+
+| Variable | Description | Default in [`client.js`](frontend/src/api/client.js) |
+|---|---|---|
+| `VITE_API_BASE_URL` | Full backend API base URL including `/api/v1` | `http://127.0.0.1:8000/api/v1` |
 
 ---
 
-## 2. Database Inspection, Schema Initialization, and Sample Seeding
+## Local Setup & Running
 
-Run all backend commands from the repository root (`C:\SME-Procurement-Agent`):
+### 1. Prerequisites
+- Python 3.11+ (verified on Python 3.13)
+- Node.js 20+ and npm
+- Running PostgreSQL instance with an empty target database (default name: `sme_procurement`)
+- *(Optional)* Ollama with `qwen2.5:1.5b` pulled (`ollama pull qwen2.5:1.5b`)
 
-### A. Read-Only Schema Inspection
+### 2. Backend Setup, Database Initialization & Seeding
+From `C:\SME-Procurement-Agent` (or the repository root):
+
 ```powershell
-$env:PYTHONPATH="backend"; .\backend\venv\Scripts\python -m app.scripts.inspect_db
+# Create and activate virtual environment inside backend/
+python -m venv backend\venv
+.\backend\venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt
+
+# Configure backend/.env from backend/.env.example before running DB scripts
+$env:PYTHONPATH = "backend"
+.\backend\venv\Scripts\python -m app.scripts.inspect_db
+.\backend\venv\Scripts\python -m app.scripts.init_db
+.\backend\venv\Scripts\python -m app.scripts.seed_sample_data
 ```
 
-### B. Safe Non-Destructive Table Initialization
-Creates only missing tables defined in SQLAlchemy metadata without dropping or altering existing objects:
+Start the FastAPI backend:
 ```powershell
-$env:PYTHONPATH="backend"; .\backend\venv\Scripts\python -m app.scripts.init_db
+$env:PYTHONPATH = "backend"
+.\backend\venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### C. Repeatable Sample Data Seeding
-Seeds 1 Demo User, 1 Canonical Product, 6 Suppliers, and 6 Offers using fixed UUIDs:
+*(Optional)* Start Ollama in another terminal:
 ```powershell
-$env:PYTHONPATH="backend"; .\backend\venv\Scripts\python -m app.scripts.seed_sample_data
+ollama serve
 ```
 
----
+### 3. Frontend Setup & Development Server
+From `frontend/`:
 
-## 3. Starting the Application
-
-### Start Local Ollama Server (`qwen2.5:1.5b`)
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" serve
-```
-
-### Start the FastAPI Backend (Port 8000)
-```powershell
-$env:PYTHONPATH="backend"; .\backend\venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-- Liveness check: `http://127.0.0.1:8000/api/v1/health`
-- Database readiness check: `http://127.0.0.1:8000/api/v1/ready`
-- Ollama status check: `http://127.0.0.1:8000/api/v1/ollama/status`
-- Suppliers list: `http://127.0.0.1:8000/api/v1/suppliers`
-- Offers list: `http://127.0.0.1:8000/api/v1/offers`
-- Procurement history registry: `http://127.0.0.1:8000/api/v1/conversations/procurement-history`
-
-### Start the React Frontend Shell (Strict Port 5173)
-Open a separate PowerShell terminal in `C:\SME-Procurement-Agent\frontend`:
-```powershell
+npm install
 npm run dev
 ```
-- Open `http://127.0.0.1:5173/` in your browser.
 
----
+Open `http://127.0.0.1:5173/`.
 
-## 4. Running Automated Tests & Production Build (Isolated from PostgreSQL)
-
-The automated test suite runs strictly against an in-memory SQLite database (`sqlite:///:memory:`) with a fail-fast guard ensuring `sme_procurement` is never touched during test runs:
+To build the production bundle or run lint:
 ```powershell
-$env:PYTHONPATH="backend"; .\backend\venv\Scripts\pytest backend\tests -v
-```
-
-Build the frontend production bundle:
-```powershell
-cd frontend
 npm run build
+npm run lint
 ```
 
 ---
 
-## 5. End-to-End College Demo Script (Modules 1–6)
+## Backend Automated Testing
 
-1. **System Telemetry & Demo Catalog (Module 1):**
-   - Open `http://127.0.0.1:5173` and verify the top telemetry bar shows **Backend API: Online**, **PostgreSQL: Ready (`sme_procurement`)**, and **Local AI (`qwen2.5:1.5b`): Ready**.
-   - Click **System & Demo Inventory** to inspect the 6 seeded supplier offers (active/inactive status, INR unit prices, stock levels, delivery days, and service locations).
-2. **Conversational Requirement Extraction & Confirmation (Module 2):**
-   - Switch to **Procurement Workspace**, click **+ New Procurement Request**, and enter:
-     `"We need 50 ergonomic office chairs delivered to Hyderabad within 7 days, maximum unit price ₹8,000."`
-   - Review the extracted structured fields in the **Structured Procurement Requirements** card, optionally edit or change the priority focus (`Balanced`, `Lowest Price`, `Fastest Delivery`, `Highest Quality`), and click **Confirm Requirements**.
-3. **Deterministic Supplier Evaluation & Explainable Ranking (Module 3):**
-   - Click **Evaluate Eligible Suppliers & Rank Offers**.
-   - Inspect the ranked eligible offers (`#1 Apex Office Solutions (Sample)` at `₹6,500/unit`, `98.80/100` in Balanced mode; `#2 Bharat Ergonomics Pvt Ltd (Sample)` at `₹7,200/unit`, `27.00/100`) and the explicit constraint failure reasons for the 4 excluded suppliers.
-4. **Human Approval Gate, PO Placement & Simulated Payment (Module 4):**
-   - Select either the `#1` recommended supplier or the `#2` eligible alternative in the **Procurement Decision Gate** and click **Approve & Create PO Draft** (`DRAFT` status).
-   - In the **Purchase Order Management** panel, check the explicit placement confirmation box and click **Place Official Purchase Order** (`DRAFT → PLACED`).
-   - In the **Simulated Payment Execution Console**, click **Simulate Payment Failure (Test Error & Retry)** (`PLACED → PAYMENT_FAILED`), then click **Simulate Payment Success & Confirm Order** (`PAYMENT_FAILED → CONFIRMED`).
-5. **Simulated Fulfillment Tracking, Procurement History & Reopening (Module 6):**
-   - In **Step 4: Simulated Order Fulfillment & Delivery Tracking**, click **Advance Simulated Order to SHIPPED** (`CONFIRMED → SHIPPED`) and then **Advance Simulated Order to DELIVERED** (`SHIPPED → DELIVERED`).
-   - Verify the 5-step progress stepper and the **Order Lifecycle Status History** audit trail (`INITIAL → DRAFT → PLACED → PAYMENT_FAILED → CONFIRMED → SHIPPED → DELIVERED`).
-   - Click the **Procurement History** tab in the top navigation bar to view the registry of all saved procurement sessions and purchase orders, then click **Reopen in Workspace** on any record (or refresh with `F5`) to verify full-context persistence from PostgreSQL.
+All automated tests run against an isolated in-memory SQLite database (`sqlite:///:memory:`) with foreign keys enabled and a fail-fast guard in [`backend/tests/conftest.py`](backend/tests/conftest.py) ensuring PostgreSQL is never modified during test runs. Ollama HTTP calls are mocked/monkeypatched inside the unit and endpoint tests.
 
+Run the suite from the repository root:
+```powershell
+$env:PYTHONPATH = "backend"
+.\backend\venv\Scripts\python -m pytest backend\tests -v
+```
+
+---
+
+## Deployment Notes
+
+No platform-specific IaC manifests (`render.yaml`, `vercel.json`, `Dockerfile`, or GitHub Actions workflows) are stored in the repository; hosted deployments use standard service configuration:
+
+- **Backend (e.g., Render Web Service):**
+  - **Root Directory:** `backend`
+  - **Build Command:** `pip install -r requirements.txt && python -m app.scripts.init_db && python -m app.scripts.seed_sample_data`
+  - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+  - **Required Environment Variables:** Set the five individual `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` variables (note that [`config.py`](backend/app/core/config.py) does not parse a combined `DATABASE_URL` string) and set `CORS_ORIGINS` to your deployed frontend origin (exact `https://...` domain without trailing slash).
+  - **Cloud Ollama Behavior:** Unless `OLLAMA_BASE_URL` points to an externally reachable Ollama instance, Ollama status will report offline and users will enter/edit requirements via the manual specification form while supplier recommendations run deterministically.
+- **Frontend (e.g., Vercel / Static Host):**
+  - **Root Directory:** `frontend`
+  - **Build Command:** `npm run build` (`dist/` output)
+  - **Environment Variable:** Set `VITE_API_BASE_URL` to `https://<your-backend-host>/api/v1` (must end with `/api/v1` and no trailing slash).
+
+---
+
+## Known Limitations
+
+- **No Authentication / Multi-User Security:** There is no login flow, password hashing, session management, or API rate limiting. All callers share the primary seeded `DemoUser`.
+- **Simulated Order Lifecycle:** Payments (`SIM-` demo references), catalog stock levels, and delivery transitions (`SHIPPED`, `DELIVERED`) are simulated and do not connect to external vendors, banks, or logistics carriers.
+- **Single-Product Seeded Catalog:** Only `Ergonomic High-Back Mesh Office Chair` across `6` seeded suppliers is populated by `seed_sample_data.py`; supplier/product CRUD endpoints and UI are not included.
+- **Schema Evolution Without Migrations:** `init_db.py` uses `Base.metadata.create_all()` to create missing tables; schema changes to existing tables are not managed via Alembic migrations.
+- **Deferred MVP Scope:** `DocumentMetadata` exists in [`backend/app/models/__init__.py`](backend/app/models/__init__.py), and `CANCELLED` exists in [`order_service.py`](backend/app/services/order_service.py), but document upload/download and PO cancellation endpoints/UI are not implemented.
+- **Extended Requirement Fields UI:** `RequirementSummaryCard.jsx` exposes `8` core fields for manual editing (`item_name`, `category`, `quantity`, `max_unit_price`, `total_budget`, `delivery_deadline_days`, `delivery_location`, `priority_focus`). Extended fields (`brand_preference`, `minimum_supplier_rating`, `specifications`, `supplier_preferences`) can be captured via chat or API and are preserved during manual saves, though dedicated UI edit inputs for them are not included.
+- **No Frontend Automated Tests:** Automated test coverage is backend-only (`pytest`); `frontend/` includes build and `oxlint` checks without unit/E2E test scripts.

@@ -258,3 +258,69 @@ def test_test4_vague_initial_then_partial_followup_merges_and_ignores_false_clea
     assert "Location: Mumbai" in reply2
     assert "Timeline: 6 days" in reply2
 
+
+def test_manual_update_preserves_omitted_fields_and_applies_explicit_changes():
+    """
+    Regression test: saving the 8-field manual review form (which omits brand_preference,
+    minimum_supplier_rating, specifications, and supplier_preferences) must preserve those
+    previously captured values, while still applying explicit updates and explicit null clears.
+    """
+    msg = (
+        "Need 50 WorkPro mesh chairs with lumbar support, min rating 4.5, "
+        "preferred ISO certified vendor, delivered to Hyderabad in 7 days under ₹8,000 each."
+    )
+    cand = LLMCandidateExtraction(
+        item_name="Ergonomic High-Back Mesh Office Chair",
+        category="Office Furniture",
+        quantity=50,
+        max_unit_price=Decimal("8000.00"),
+        delivery_location="Hyderabad",
+        delivery_deadline_days=7,
+        brand_preference="WorkPro",
+        minimum_supplier_rating=Decimal("4.50"),
+        specifications={"material": "Breathable Mesh", "lumbar_support": True},
+        supplier_preferences="ISO certified vendor",
+    )
+    initial_state, _, _ = merge_extraction_into_state(None, cand, msg)
+
+    # Partial update matching the frontend manual edit form (omits the 4 extended fields)
+    partial_edit = RequirementManualUpdateRequest(
+        item_name="Ergonomic High-Back Mesh Office Chair",
+        category="Office Furniture",
+        quantity=40,
+        max_unit_price=Decimal("7500.00"),
+        total_budget=None,
+        delivery_location="Hyderabad",
+        delivery_deadline_days=5,
+        priority_focus="price",
+    )
+    after_partial, status_after_partial = apply_manual_updates_to_state(initial_state, partial_edit)
+
+    assert status_after_partial == RequestLifecycleStatus.PENDING_CONFIRMATION.value
+    assert after_partial["quantity"] == 40
+    assert Decimal(str(after_partial["max_unit_price"])) == Decimal("7500.00")
+    assert after_partial["total_budget"] is None
+    # Omitted fields and their provenance must be preserved
+    assert after_partial["brand_preference"] == "WorkPro"
+    assert Decimal(str(after_partial["minimum_supplier_rating"])) == Decimal("4.50")
+    assert after_partial["specifications"] == {"material": "Breathable Mesh", "lumbar_support": True}
+    assert after_partial["supplier_preferences"] == "ISO certified vendor"
+    assert after_partial["field_provenance"]["brand_preference"] == FieldProvenance.EXPLICIT.value
+
+    # Explicit update/clear of those fields still works when provided
+    explicit_edit = RequirementManualUpdateRequest(
+        brand_preference=None,
+        minimum_supplier_rating=Decimal("4.80"),
+        specifications={},
+        supplier_preferences="Local Hyderabad supplier",
+    )
+    after_explicit, _ = apply_manual_updates_to_state(after_partial, explicit_edit)
+    assert after_explicit["brand_preference"] is None
+    assert after_explicit["field_provenance"]["brand_preference"] == FieldProvenance.MISSING.value
+    assert Decimal(str(after_explicit["minimum_supplier_rating"])) == Decimal("4.80")
+    assert after_explicit["specifications"] == {}
+    assert after_explicit["supplier_preferences"] == "Local Hyderabad supplier"
+    # Fields omitted in the second update remain intact as well
+    assert after_explicit["quantity"] == 40
+
+

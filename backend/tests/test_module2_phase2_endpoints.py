@@ -347,3 +347,64 @@ def test_test4_multi_turn_clarification_and_cross_session_switching_isolation(
     assert fetch_b["procurement_request"]["structured_data"]["delivery_deadline_days"] == 6
     assert fetch_b["procurement_request"]["structured_data"]["max_unit_price"] is None
 
+
+def test_put_requirements_preserves_omitted_extended_fields(client: TestClient, monkeypatch):
+    """
+    End-to-end API regression test for the manual-edit data-loss fix:
+    PUT /api/v1/conversations/{id}/requirements with the frontend form's 8-field payload
+    must preserve existing brand_preference, minimum_supplier_rating, specifications, and
+    supplier_preferences while updating the submitted fields.
+    """
+    def fake_extract(user_message: str, current_state=None):
+        return LLMCandidateExtraction(
+            item_name="Ergonomic High-Back Mesh Office Chair",
+            category="Office Furniture",
+            quantity=50,
+            max_unit_price=Decimal("8000.00"),
+            delivery_location="Hyderabad",
+            delivery_deadline_days=7,
+            brand_preference="WorkPro",
+            minimum_supplier_rating=Decimal("4.50"),
+            specifications={"material": "Breathable Mesh", "lumbar_support": True},
+            supplier_preferences="ISO certified vendor",
+        )
+
+    monkeypatch.setattr(conv_router, "extract_requirements_with_llm", fake_extract)
+
+    create_res = client.post(
+        "/api/v1/conversations",
+        json={
+            "initial_message": (
+                "Need 50 WorkPro chairs with lumbar support, min rating 4.5, "
+                "ISO certified vendor, Hyderabad within 7 days under ₹8,000 each."
+            )
+        },
+    )
+    assert create_res.status_code == 201
+    conv_id = create_res.json()["id"]
+
+    # Frontend-style 8-field PUT payload (omitting extended fields)
+    put_res = client.put(
+        f"/api/v1/conversations/{conv_id}/requirements",
+        json={
+            "item_name": "Ergonomic High-Back Mesh Office Chair",
+            "category": "Office Furniture",
+            "quantity": 35,
+            "max_unit_price": 7800,
+            "total_budget": None,
+            "delivery_deadline_days": 5,
+            "delivery_location": "Hyderabad",
+            "priority_focus": "price",
+        },
+    )
+    assert put_res.status_code == 200
+    s_data = put_res.json()["procurement_request"]["structured_data"]
+    assert s_data["quantity"] == 35
+    assert Decimal(str(s_data["max_unit_price"])) == Decimal("7800.00")
+    assert s_data["delivery_deadline_days"] == 5
+    assert s_data["brand_preference"] == "WorkPro"
+    assert Decimal(str(s_data["minimum_supplier_rating"])) == Decimal("4.50")
+    assert s_data["specifications"] == {"material": "Breathable Mesh", "lumbar_support": True}
+    assert s_data["supplier_preferences"] == "ISO certified vendor"
+
+
